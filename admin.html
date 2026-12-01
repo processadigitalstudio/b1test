@@ -121,7 +121,7 @@ tr:hover td{background:#fafaf8}
         <h3>Estado en tiempo real <span class="refresh-note">Se actualiza cada 15 segundos</span></h3>
         <div class="table-wrap">
           <table><thead><tr>
-            <th>Estudiante</th><th>Cédula</th><th>Estado</th><th>Ingresó</th><th>Entregó</th><th>Nota</th>
+            <th>Estudiante</th><th>Cédula</th><th>Estado</th><th>Ingresó</th><th>Entregó</th><th>Nota</th><th class="admin-only">Acción</th>
           </tr></thead><tbody id="monitorBody"></tbody></table>
         </div>
       </div>
@@ -167,10 +167,23 @@ tr:hover td{background:#fafaf8}
         <div id="addMsg" style="font-size:13px;margin-top:10px;display:none"></div>
       </div>
 
+
+      <div class="section-card admin-only">
+        <h3>📥 Carga masiva de estudiantes</h3>
+        <p style="font-size:12px;color:#666;margin-bottom:10px">Pega una lista, una persona por línea: <b>Nombre, Cédula</b> (separado por coma, tab o punto y coma; sirve copiar directo desde Excel). Opcional: una tercera columna con la contraseña; si no la pones, se genera sola. También puedes subir un archivo .csv.</p>
+        <textarea id="bulkText" rows="7" class="search-input" style="width:100%;font-family:monospace;font-size:12px" placeholder="María García López, 1103499194&#10;Juan Pérez, 1005661371"></textarea>
+        <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;align-items:center">
+          <input type="file" id="bulkFile" accept=".csv,.txt" style="font-size:12px">
+          <button class="btn btn-green" onclick="bulkAdd()">Cargar estudiantes</button>
+        </div>
+        <div id="bulkMsg" style="font-size:13px;margin-top:10px;display:none;line-height:1.6"></div>
+      </div>
+
       <!-- Students list -->
       <div class="section-card">
         <h3>👥 Todos los estudiantes
           <button class="btn btn-green" style="font-size:12px;padding:6px 14px" onclick="copyPasswords()">Copiar contraseñas</button>
+          <button class="btn btn-red admin-only" style="font-size:12px;padding:6px 14px" onclick="closeAllInProgress()">Cerrar todos los en proceso</button>
         </h3>
         <div class="table-wrap"><table class="pwd-table" id="pwdTable"></table></div>
       </div>
@@ -188,7 +201,7 @@ tr:hover td{background:#fafaf8}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, collection, getDocs, doc, deleteDoc, setDoc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { getFirestore, collection, getDocs, doc, deleteDoc, setDoc, getDoc, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCFORLDyxhFWSsINOujacYjCXC0mKXwjQs",
@@ -308,7 +321,7 @@ function renderMonitor(){
   const tbody=document.getElementById('monitorBody');
   tbody.innerHTML=allStudents.map(u=>{
     const rec=allData.find(d=>d.id===u.id);
-    let status,startedAt='-',submittedAt='-',grade='-';
+    let status,startedAt='-',submittedAt='-',grade='-',act='';
     if(!rec){
       status=`<span class="status-badge s-pending">— Sin iniciar</span>`;
     }else if(rec.status==='submitted'){
@@ -320,8 +333,9 @@ function renderMonitor(){
     }else{
       status=`<span class="status-badge s-progress"><span class="live-dot"></span> En progreso</span>`;
       startedAt=fmtDate(rec.startedAt);
+      act=`<button onclick="window.closeExam('${u.id}')" style="background:none;border:1px solid #fecaca;border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer;color:#dc2626;font-weight:600">Cerrar</button>`;
     }
-    return`<tr><td>${u.name}</td><td style="font-family:monospace;font-size:12px">${u.id}</td><td>${status}</td><td style="font-size:12px">${startedAt}</td><td style="font-size:12px">${submittedAt}</td><td>${grade}</td></tr>`;
+    return`<tr><td>${u.name}</td><td style="font-family:monospace;font-size:12px">${u.id}</td><td>${status}</td><td style="font-size:12px">${startedAt}</td><td style="font-size:12px">${submittedAt}</td><td>${grade}</td><td class="admin-only"${currentRole==='admin'?'':' style="display:none"'}>${act}</td></tr>`;
   }).join('');
 }
 
@@ -440,7 +454,7 @@ function renderPasswords(){
   const submitted=allData.filter(d=>d.status==='submitted').map(d=>d.id);
   const inProgress=allData.filter(d=>d.status==='in-progress').map(d=>d.id);
   document.getElementById('pwdTable').innerHTML=
-    `<thead><tr><th>#</th><th>Nombre</th><th>Cédula</th><th>Contraseña</th><th>Estado</th><th>Eliminar</th></tr></thead><tbody>`+
+    `<thead><tr><th>#</th><th>Nombre</th><th>Cédula</th><th>Contraseña</th><th>Estado</th><th>Acción</th></tr></thead><tbody>`+
     allStudents.map((u,i)=>{
       let badge='<span class="status-badge s-pending">Sin iniciar</span>';
       if(submitted.includes(u.id)) badge='<span class="status-badge s-submitted">✓ Entregado</span>';
@@ -448,11 +462,62 @@ function renderPasswords(){
       const canDelete=!submitted.includes(u.id)&&!inProgress.includes(u.id);
       const delBtn=canDelete
         ?`<button onclick="window.deleteStudent('${u.id}')" style="background:none;border:1px solid #fecaca;border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer;color:#dc2626;font-weight:600">Eliminar</button>`
-        :`<span style="font-size:11px;color:#aaa">—</span>`;
+        :(inProgress.includes(u.id)?`<button onclick="window.closeExam('${u.id}')" style="background:none;border:1px solid #fecaca;border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer;color:#dc2626;font-weight:600">Cerrar</button>`:`<span style="font-size:11px;color:#aaa">—</span>`);
       return`<tr><td>${i+1}</td><td>${u.name}</td><td style="font-family:monospace">${u.id}</td><td style="font-family:monospace">${u.pass}</td><td>${badge}</td><td>${delBtn}</td></tr>`;
     }).join('')+
     '</tbody>';
 }
+
+
+window.closeExam=async function(id){
+  const rec=allData.find(d=>d.id===id);
+  if(!rec||rec.status!=='in-progress'){alert('Este examen no está en proceso.');return;}
+  if(!confirm(`¿Cerrar el examen en proceso de ${rec.name}?\n\nSe borra el intento iniciado y el estudiante podrá entrar de nuevo con el tiempo completo.`))return;
+  try{await deleteDoc(doc(db,'results',id));await loadData();renderPasswords();}
+  catch(e){alert('Error: '+e.message);}
+};
+
+window.closeAllInProgress=async function(){
+  const list=allData.filter(d=>d.status==='in-progress');
+  if(!list.length){alert('No hay exámenes en proceso.');return;}
+  if(!confirm(`¿Cerrar los ${list.length} exámenes en proceso?\n\n`+list.map(d=>d.name).join('\n')+'\n\nSe borran los intentos iniciados; podrán entrar de nuevo.'))return;
+  try{
+    const b=writeBatch(db);
+    list.forEach(d=>b.delete(doc(db,'results',d.id)));
+    await b.commit();await loadData();renderPasswords();
+  }catch(e){alert('Error: '+e.message);}
+};
+
+window.bulkAdd=async function(){
+  const msg=document.getElementById('bulkMsg');
+  const show=(h,c)=>{msg.innerHTML=h;msg.style.color=c;msg.style.display='block';};
+  const lines=document.getElementById('bulkText').value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  const seen=new Set(allStudents.map(s=>s.id));
+  const toAdd=[],skipped=[],bad=[];
+  lines.forEach((l,i)=>{
+    const p=l.split(/\t|;|,/).map(x=>x.trim().replace(/^"|"$/g,''));
+    if(i===0&&/^(nombre|name)/i.test(p[0]))return;
+    const name=p[0],id=(p[1]||'').replace(/[.\s]/g,''),pass=p[2]||genPass();
+    if(!name||!/^\d{5,}$/.test(id)){bad.push(l);return;}
+    if(seen.has(id)){skipped.push(name+' ('+id+')');return;}
+    seen.add(id);toAdd.push({name,id,pass});
+  });
+  if(!toAdd.length){show('⚠️ No hay estudiantes nuevos para cargar.'+(skipped.length?'<br>Ya existían: '+skipped.join(', '):'')+(bad.length?'<br>Líneas no válidas: '+bad.join(' | '):''),'#dc2626');return;}
+  try{
+    for(let i=0;i<toAdd.length;i+=400){
+      const b=writeBatch(db);
+      toAdd.slice(i,i+400).forEach(s=>b.set(doc(db,'students',s.id),{name:s.name,id:s.id,pass:s.pass,createdAt:serverTimestamp()}));
+      await b.commit();
+    }
+    document.getElementById('bulkText').value='';
+    show(`✅ ${toAdd.length} estudiantes cargados.`+(skipped.length?`<br>⚠️ Ya existían (omitidos): ${skipped.join(', ')}`:'')+(bad.length?`<br>⚠️ Líneas no válidas: ${bad.join(' | ')}`:''),'#166534');
+    await loadData();renderPasswords();
+  }catch(e){show('Error al guardar: '+e.message,'#dc2626');}
+};
+document.getElementById('bulkFile').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();r.onload=()=>{document.getElementById('bulkText').value=r.result.replace(/^\uFEFF/,'');};r.readAsText(f);
+});
 
 window.copyPasswords=function(){
   const text=allStudents.map(u=>`${u.name} | ${u.id} | ${u.pass}`).join('\n');

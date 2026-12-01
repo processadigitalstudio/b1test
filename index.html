@@ -102,7 +102,10 @@ body{font-family:'DM Sans',sans-serif;background:#f5f3ee;color:#1a1a1a;min-heigh
     </div>
     <div class="form-group">
       <label>Contraseña</label>
-      <input type="password" id="loginPass" placeholder="Tu contraseña" autocomplete="off" onpaste="return false" onkeydown="if(event.key==='Enter')doLogin()">
+      <div style="position:relative">
+        <input type="password" id="loginPass" placeholder="123456789" autocomplete="off" onpaste="return false" onkeydown="if(event.key==='Enter')doLogin()" style="padding-right:48px">
+        <button type="button" id="togglePass" onclick="var i=document.getElementById('loginPass');var h=i.type==='password';i.type=h?'text':'password';this.textContent=h?'🙈':'👁';this.setAttribute('aria-label',h?'Ocultar contraseña':'Mostrar contraseña')" aria-label="Mostrar contraseña" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;font-size:18px;cursor:pointer;padding:6px 8px">👁</button>
+      </div>
     </div>
     <button class="login-btn" id="loginBtn" onclick="window.doLogin()">Entrar al examen</button>
     <div class="login-error" id="loginError">Cédula o contraseña incorrecta.</div>
