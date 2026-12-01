@@ -1,7 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" translate="no" class="notranslate">
 <head>
 <meta charset="UTF-8">
+<meta name="google" content="notranslate">
+<meta http-equiv="Content-Language" content="en">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Examen Final B1.1 – Tweetalig</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display&display=swap" rel="stylesheet">
@@ -85,9 +87,16 @@ body{font-family:'DM Sans',sans-serif;background:#f5f3ee;color:#1a1a1a;min-heigh
 .badge-fail{background:#fee2e2;color:#991b1b}
 .divider{border:none;border-top:1px solid #e8e4db;margin:2rem 0}
 .saving-msg{font-size:12px;color:#888;margin-top:8px}
+#examScreen{max-width:1240px}
+.exam-header{position:sticky;top:0;z-index:50;box-shadow:0 4px 14px rgba(0,0,0,.06);padding:1rem 1.5rem}
+.split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:1.5rem;align-items:start;margin-bottom:2rem}
+.split-left{position:sticky;top:120px;max-height:calc(100vh - 140px);overflow-y:auto}
+.split-left .audio-card,.split-left .reading-passage{margin:0}
+.split-right .question-block:first-child{margin-top:0}
+@media(max-width:860px){.split{grid-template-columns:1fr}.split-left{position:static;max-height:none}.exam-header{padding:.7rem 1rem}.exam-header h1{font-size:18px}.timer{font-size:22px}}
 </style>
 </head>
-<body>
+<body class="notranslate" translate="no">
 <div class="brand">
   <div><div class="brand-name">Tweetalig</div><div class="brand-sub">Centro de Idiomas</div></div>
 </div>
@@ -125,6 +134,8 @@ body{font-family:'DM Sans',sans-serif;background:#f5f3ee;color:#1a1a1a;min-heigh
   <div class="section-header"><h2>Section 1 – Listening</h2><span class="section-pts">10 points</span></div>
   <p class="section-instructions">Listen carefully to each audio and choose the correct answer. Maximum 3 plays per audio.</p>
 
+  <div class="split">
+    <div class="split-left">
   <div class="audio-card">
     <div class="audio-title">🎧 Audio 1 – "A New Job"</div>
     <div class="audio-player-wrap">
@@ -139,9 +150,15 @@ body{font-family:'DM Sans',sans-serif;background:#f5f3ee;color:#1a1a1a;min-heigh
     </div>
     <audio id="audioEl1" src="audio1.mp3"></audio>
   </div>
-  <div id="listeningBlock1"></div>
+    </div>
+    <div class="split-right">
+    <div id="listeningBlock1"></div>
+    </div>
+  </div>
 
-  <div class="audio-card" style="margin-top:2rem">
+  <div class="split">
+    <div class="split-left">
+  <div class="audio-card">
     <div class="audio-title">🎧 Audio 2 – "Healthy Lifestyle"</div>
     <div class="audio-player-wrap">
       <div class="audio-controls-row">
@@ -155,24 +172,40 @@ body{font-family:'DM Sans',sans-serif;background:#f5f3ee;color:#1a1a1a;min-heigh
     </div>
     <audio id="audioEl2" src="audio2.mp3"></audio>
   </div>
-  <div id="listeningBlock2"></div>
+    </div>
+    <div class="split-right">
+    <div id="listeningBlock2"></div>
+    </div>
+  </div>
 
   <hr class="divider">
   <div class="section-header"><h2>Section 2 – Reading</h2><span class="section-pts">15 points</span></div>
   <p class="section-instructions">Read the texts carefully and choose the correct answer.</p>
 
+  <div class="split">
+    <div class="split-left">
   <div class="reading-passage">
     <div class="passage-title">Text 1 – "Weekend Plans"</div>
     <div class="passage-text">Sofia and her friends decided to spend the weekend at the beach. On Saturday morning, they traveled by bus for two hours. The weather was sunny and warm, so they spent most of the day swimming and playing volleyball.<br><br>At night, they had dinner at a small restaurant near the hotel. Sofia said the seafood was delicious.<br><br>On Sunday afternoon, they returned home feeling relaxed and happy.</div>
   </div>
-  <div id="readingBlock1"></div>
+    </div>
+    <div class="split-right">
+    <div id="readingBlock1"></div>
+    </div>
+  </div>
 
   <hr class="divider">
+  <div class="split">
+    <div class="split-left">
   <div class="reading-passage">
     <div class="passage-title">Text 2 – "Online Classes"</div>
     <div class="passage-text">Many students now take online classes because they are flexible and convenient. Students can study from home and organize their schedules more easily.<br><br>However, some students miss interacting with classmates and teachers face-to-face. Others sometimes have internet connection problems during class.<br><br>Even so, online education continues growing around the world.</div>
   </div>
-  <div id="readingBlock2"></div>
+    </div>
+    <div class="split-right">
+    <div id="readingBlock2"></div>
+    </div>
+  </div>
 
   <div class="submit-zone">
     <div class="answered-count">Answered: <span id="answeredCount">0</span> / 25</div>
