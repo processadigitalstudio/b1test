@@ -130,16 +130,24 @@ tr:hover td{background:#fafaf8}
     <div id="tab-results" class="tab-content">
       <div class="section-card">
         <h3>Resultados finales</h3>
-        <div class="table-toolbar">
+        <div class="table-toolbar" style="flex-wrap:wrap;gap:10px">
           <input type="text" class="search-input" id="searchInput" placeholder="Buscar nombre o usuario..." oninput="renderResults()">
           <div style="display:flex;gap:8px">
             <button class="btn btn-green admin-only" onclick="exportCSV()">⬇ Exportar CSV</button>
             <button class="btn btn-red admin-only" onclick="resetResult()">🗑 Borrar resultado</button>
           </div>
         </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:0 0 14px;font-size:11px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:.3px">
+          <label>Estado<br><select id="fState" class="search-input" onchange="renderResults()"><option value="all">Todos</option><option value="submitted" selected>Entregado</option><option value="in-progress">En progreso</option><option value="pending">Sin iniciar</option></select></label>
+          <label>Fecha desde<br><input type="date" id="fFrom" class="search-input" onchange="renderResults()"></label>
+          <label>Fecha hasta<br><input type="date" id="fTo" class="search-input" onchange="renderResults()"></label>
+          <label>Ordenar por<br><select id="fSort" class="search-input" onchange="renderResults()"><option value="date">Fecha</option><option value="name">Nombre</option><option value="surname">Apellido</option><option value="grade">Nota</option><option value="state">Estado</option></select></label>
+          <label>Orden<br><select id="fDir" class="search-input" onchange="renderResults()"><option value="desc">Descendente (Z-A / más reciente)</option><option value="asc">Ascendente (A-Z / más antiguo)</option></select></label>
+          <button class="btn" type="button" onclick="clearFilters()" style="height:42px">Limpiar</button>
+        </div>
         <div class="table-wrap">
           <table><thead><tr>
-            <th>Estudiante</th><th>Usuario</th><th>Nota</th><th>Correctas</th><th>Listening</th><th>Reading</th><th>Tiempo</th><th>Entrega</th><th></th>
+            <th>Estudiante</th><th>Usuario</th><th>Estado</th><th>Nota</th><th>Correctas</th><th>Listening</th><th>Reading</th><th>Tiempo</th><th>Entrega</th><th></th>
           </tr></thead><tbody id="resultsBody"></tbody></table>
         </div>
       </div>
@@ -339,17 +347,66 @@ function renderMonitor(){
   }).join('');
 }
 
+function surnameKey(name){
+  const w=name.trim().split(/\s+/);
+  return (w.length>=3?w.slice(-2):w.slice(-1)).join(' ').toLowerCase();
+}
+function recDate(r){
+  if(!r)return null;
+  const t=r.status==='submitted'?r.submittedAt:r.startedAt;
+  if(!t)return null;
+  return t.toDate?t.toDate():new Date(t);
+}
+function dayStr(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+window.clearFilters=function(){
+  document.getElementById('searchInput').value='';
+  document.getElementById('fState').value='all';
+  document.getElementById('fFrom').value='';document.getElementById('fTo').value='';
+  document.getElementById('fSort').value='date';document.getElementById('fDir').value='desc';
+  window.renderResults();
+};
 window.renderResults=function(){
-  const q=(document.getElementById('searchInput')||{}).value||'';
-  const submitted=allData.filter(d=>d.status==='submitted'&&(d.name.toLowerCase().includes(q.toLowerCase())||d.id.includes(q)));
-  submitted.sort((a,b)=>b.grade-a.grade);
+  const q=(document.getElementById('searchInput').value||'').toLowerCase();
+  const st=document.getElementById('fState').value;
+  const from=document.getElementById('fFrom').value,to=document.getElementById('fTo').value;
+  const sortBy=document.getElementById('fSort').value,dir=document.getElementById('fDir').value==='asc'?1:-1;
+  const rank={submitted:0,'in-progress':1,pending:2};
+  let rows=allStudents.map(u=>{
+    const r=allData.find(d=>d.id===u.id);
+    return{u,r,state:r?r.status:'pending',date:recDate(r)};
+  }).filter(x=>{
+    if(q&&!(x.u.name.toLowerCase().includes(q)||x.u.id.toLowerCase().includes(q)))return false;
+    if(st!=='all'&&x.state!==st)return false;
+    if(from||to){
+      if(!x.date)return false;
+      const ds=dayStr(x.date);
+      if(from&&ds<from)return false;
+      if(to&&ds>to)return false;
+    }
+    return true;
+  });
+  rows.sort((a,b)=>{
+    let c=0;
+    if(sortBy==='name')c=a.u.name.localeCompare(b.u.name,'es');
+    else if(sortBy==='surname')c=surnameKey(a.u.name).localeCompare(surnameKey(b.u.name),'es');
+    else if(sortBy==='grade')c=((a.r&&a.r.grade)??-1)-((b.r&&b.r.grade)??-1);
+    else if(sortBy==='state')c=rank[a.state]-rank[b.state];
+    else c=(a.date?a.date.getTime():0)-(b.date?b.date.getTime():0);
+    return c*dir;
+  });
+  window._filteredSubmitted=rows.filter(x=>x.state==='submitted').map(x=>x.r);
   const tbody=document.getElementById('resultsBody');
-  if(!submitted.length){tbody.innerHTML=`<tr><td colspan="9" class="no-results">No hay resultados todavía</td></tr>`;return;}
-  tbody.innerHTML=submitted.map(r=>{
+  if(!rows.length){tbody.innerHTML=`<tr><td colspan="10" class="no-results">No hay resultados con estos filtros</td></tr>`;return;}
+  tbody.innerHTML=rows.map(({u,r,state})=>{
+    const badge=state==='submitted'?'<span class="status-badge s-submitted">✓ Entregado</span>':state==='in-progress'?'<span class="status-badge s-progress"><span class="live-dot"></span> En progreso</span>':'<span class="status-badge s-pending">— Sin iniciar</span>';
+    if(state!=='submitted'){
+      return`<tr><td>${u.name}</td><td style="font-family:monospace;font-size:12px">${u.id}</td><td>${badge}</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td style="font-size:12px;color:#888">${state==='in-progress'?fmtDate(r.startedAt):'-'}</td><td></td></tr>`;
+    }
     const gc=r.grade>=3?'grade-pass':r.grade>=2?'grade-mid':'grade-fail';
     return`<tr>
       <td>${r.name}</td>
       <td style="font-family:monospace;font-size:12px">${r.id}</td>
+      <td>${badge}</td>
       <td><span class="grade-badge ${gc}">${r.grade.toFixed(1)}</span></td>
       <td>${r.correct}/25</td><td>${r.listeningCorrect}/10</td><td>${r.readingCorrect}/15</td>
       <td>${r.timeUsed} min</td>
@@ -538,8 +595,8 @@ window.resetResult=async function(){
 };
 
 window.exportCSV=function(){
-  const submitted=allData.filter(d=>d.status==='submitted');
-  if(!submitted.length){alert('No hay resultados todavía.');return;}
+  const submitted=window._filteredSubmitted||allData.filter(d=>d.status==='submitted');
+  if(!submitted.length){alert('No hay resultados entregados con estos filtros.');return;}
   const header='Nombre,Usuario,Nota,Correctas,Listening,Reading,Tiempo (min),Fecha\n';
   const rows=submitted.map(r=>`"${r.name}","${r.id}","${r.grade.toFixed(1)}","${r.correct}","${r.listeningCorrect}","${r.readingCorrect}","${r.timeUsed}","${fmtDate(r.submittedAt)}"`).join('\n');
   const blob=new Blob(['\uFEFF'+header+rows],{type:'text/csv;charset=utf-8'});
