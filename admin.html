@@ -121,7 +121,7 @@ tr:hover td{background:#fafaf8}
         <h3>Estado en tiempo real <span class="refresh-note">Se actualiza cada 15 segundos</span></h3>
         <div class="table-wrap">
           <table><thead><tr>
-            <th>Estudiante</th><th>Cédula</th><th>Estado</th><th>Ingresó</th><th>Entregó</th><th>Nota</th><th class="admin-only">Acción</th>
+            <th>Estudiante</th><th>Usuario</th><th>Estado</th><th>Ingresó</th><th>Entregó</th><th>Nota</th><th class="admin-only">Acción</th>
           </tr></thead><tbody id="monitorBody"></tbody></table>
         </div>
       </div>
@@ -131,7 +131,7 @@ tr:hover td{background:#fafaf8}
       <div class="section-card">
         <h3>Resultados finales</h3>
         <div class="table-toolbar">
-          <input type="text" class="search-input" id="searchInput" placeholder="Buscar nombre o cédula..." oninput="renderResults()">
+          <input type="text" class="search-input" id="searchInput" placeholder="Buscar nombre o usuario..." oninput="renderResults()">
           <div style="display:flex;gap:8px">
             <button class="btn btn-green admin-only" onclick="exportCSV()">⬇ Exportar CSV</button>
             <button class="btn btn-red admin-only" onclick="resetResult()">🗑 Borrar resultado</button>
@@ -139,7 +139,7 @@ tr:hover td{background:#fafaf8}
         </div>
         <div class="table-wrap">
           <table><thead><tr>
-            <th>Estudiante</th><th>Cédula</th><th>Nota</th><th>Correctas</th><th>Listening</th><th>Reading</th><th>Tiempo</th><th>Entrega</th><th></th>
+            <th>Estudiante</th><th>Usuario</th><th>Nota</th><th>Correctas</th><th>Listening</th><th>Reading</th><th>Tiempo</th><th>Entrega</th><th></th>
           </tr></thead><tbody id="resultsBody"></tbody></table>
         </div>
       </div>
@@ -159,8 +159,8 @@ tr:hover td{background:#fafaf8}
             <input type="text" id="newName" class="search-input" style="width:100%" placeholder="Ej: María García López">
           </div>
           <div>
-            <div style="font-size:11px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.3px;margin-bottom:6px">Cédula</div>
-            <input type="text" id="newId" class="search-input" style="width:100%" placeholder="Ej: 1103499194">
+            <div style="font-size:11px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.3px;margin-bottom:6px">Usuario</div>
+            <input type="text" id="newId" class="search-input" style="width:100%" placeholder="Ej: maria-garcia_01">
           </div>
           <button class="btn btn-green" onclick="addStudent()" style="height:42px">Agregar</button>
         </div>
@@ -170,7 +170,7 @@ tr:hover td{background:#fafaf8}
 
       <div class="section-card admin-only">
         <h3>📥 Carga masiva de estudiantes</h3>
-        <p style="font-size:12px;color:#666;margin-bottom:10px">Pega una lista, una persona por línea: <b>Nombre, Cédula</b> (separado por coma, tab o punto y coma; sirve copiar directo desde Excel). Opcional: una tercera columna con la contraseña; si no la pones, se genera sola. También puedes subir un archivo .csv.</p>
+        <p style="font-size:12px;color:#666;margin-bottom:10px">Pega una lista, una persona por línea: <b>Nombre, Usuario</b> (separado por coma, tab o punto y coma; sirve copiar directo desde Excel). Opcional: una tercera columna con la contraseña; si no la pones, se genera sola. También puedes subir un archivo .csv.</p>
         <textarea id="bulkText" rows="7" class="search-input" style="width:100%;font-family:monospace;font-size:12px" placeholder="María García López, 1103499194&#10;Juan Pérez, 1005661371"></textarea>
         <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;align-items:center">
           <input type="file" id="bulkFile" accept=".csv,.txt" style="font-size:12px">
@@ -377,7 +377,7 @@ function renderPending(){
 window.showDetail=function(id){
   const r=allData.find(x=>x.id===id);
   if(!r)return;
-  let html=`<div style="margin-bottom:1rem;font-size:13px;color:#888">Cédula: ${r.id} · Tiempo: ${r.timeUsed} min · Entrega: ${fmtDate(r.submittedAt)}</div>`;
+  let html=`<div style="margin-bottom:1rem;font-size:13px;color:#888">Usuario: ${r.id} · Tiempo: ${r.timeUsed} min · Entrega: ${fmtDate(r.submittedAt)}</div>`;
   if(r.answerLog){
     html+=`<div class="answer-grid">`;
     r.answerLog.forEach((a,i)=>{
@@ -420,12 +420,15 @@ function genPass(){
   return p;
 }
 
+function validUser(u){return !!u&&u.length<=100&&!/[\/\\'"<>\s]/.test(u)&&u!=='.'&&u!=='..';}
+
 window.addStudent=async function(){
   const name=document.getElementById('newName').value.trim();
   const id=document.getElementById('newId').value.trim();
   const msg=document.getElementById('addMsg');
-  if(!name||!id){msg.textContent='⚠️ Ingresa nombre y cédula.';msg.style.color='#dc2626';msg.style.display='block';return;}
-  if(allStudents.find(s=>s.id===id)){msg.textContent='⚠️ Esta cédula ya existe.';msg.style.color='#dc2626';msg.style.display='block';return;}
+  if(!name||!id){msg.textContent='⚠️ Ingresa nombre y usuario.';msg.style.color='#dc2626';msg.style.display='block';return;}
+  if(!validUser(id)){msg.textContent='⚠️ Usuario no válido: usa letras, números y símbolos como - _ . @ (sin espacios ni / \\ \' " < >).';msg.style.color='#dc2626';msg.style.display='block';return;}
+  if(allStudents.find(s=>s.id===id)){msg.textContent='⚠️ Este usuario ya existe.';msg.style.color='#dc2626';msg.style.display='block';return;}
   const pass=genPass();
   try{
     await setDoc(doc(db,'students',id),{name,id,pass,createdAt:serverTimestamp()});
@@ -454,7 +457,7 @@ function renderPasswords(){
   const submitted=allData.filter(d=>d.status==='submitted').map(d=>d.id);
   const inProgress=allData.filter(d=>d.status==='in-progress').map(d=>d.id);
   document.getElementById('pwdTable').innerHTML=
-    `<thead><tr><th>#</th><th>Nombre</th><th>Cédula</th><th>Contraseña</th><th>Estado</th><th>Acción</th></tr></thead><tbody>`+
+    `<thead><tr><th>#</th><th>Nombre</th><th>Usuario</th><th>Contraseña</th><th>Estado</th><th>Acción</th></tr></thead><tbody>`+
     allStudents.map((u,i)=>{
       let badge='<span class="status-badge s-pending">Sin iniciar</span>';
       if(submitted.includes(u.id)) badge='<span class="status-badge s-submitted">✓ Entregado</span>';
@@ -497,8 +500,8 @@ window.bulkAdd=async function(){
   lines.forEach((l,i)=>{
     const p=l.split(/\t|;|,/).map(x=>x.trim().replace(/^"|"$/g,''));
     if(i===0&&/^(nombre|name)/i.test(p[0]))return;
-    const name=p[0],id=(p[1]||'').replace(/[.\s]/g,''),pass=p[2]||genPass();
-    if(!name||!/^\d{5,}$/.test(id)){bad.push(l);return;}
+    const name=p[0],id=(p[1]||'').trim(),pass=p[2]||genPass();
+    if(!name||!validUser(id)){bad.push(l);return;}
     if(seen.has(id)){skipped.push(name+' ('+id+')');return;}
     seen.add(id);toAdd.push({name,id,pass});
   });
@@ -525,7 +528,7 @@ window.copyPasswords=function(){
 };
 
 window.resetResult=async function(){
-  const id=prompt('Cédula del estudiante a borrar:');
+  const id=prompt('Usuario del estudiante a borrar:');
   if(!id)return;
   try{
     await deleteDoc(doc(db,'results',id.trim()));
@@ -537,7 +540,7 @@ window.resetResult=async function(){
 window.exportCSV=function(){
   const submitted=allData.filter(d=>d.status==='submitted');
   if(!submitted.length){alert('No hay resultados todavía.');return;}
-  const header='Nombre,Cédula,Nota,Correctas,Listening,Reading,Tiempo (min),Fecha\n';
+  const header='Nombre,Usuario,Nota,Correctas,Listening,Reading,Tiempo (min),Fecha\n';
   const rows=submitted.map(r=>`"${r.name}","${r.id}","${r.grade.toFixed(1)}","${r.correct}","${r.listeningCorrect}","${r.readingCorrect}","${r.timeUsed}","${fmtDate(r.submittedAt)}"`).join('\n');
   const blob=new Blob(['\uFEFF'+header+rows],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='resultados_b1_1.csv';a.click();

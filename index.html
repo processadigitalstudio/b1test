@@ -95,10 +95,10 @@ body{font-family:'DM Sans',sans-serif;background:#f5f3ee;color:#1a1a1a;min-heigh
 <div id="loginScreen">
   <div class="login-card">
     <h2>Examen Final B1.1</h2>
-    <p>Ingresa con tu número de cédula y contraseña para comenzar</p>
+    <p>Ingresa con tu usuario y contraseña para comenzar</p>
     <div class="form-group">
-      <label>Número de cédula</label>
-      <input type="text" id="loginId" placeholder="Ej: 1103499194" autocomplete="off" onpaste="return false">
+      <label>Usuario</label>
+      <input type="text" id="loginId" placeholder="Tu usuario" autocomplete="off" onpaste="return false">
     </div>
     <div class="form-group">
       <label>Contraseña</label>
@@ -108,7 +108,7 @@ body{font-family:'DM Sans',sans-serif;background:#f5f3ee;color:#1a1a1a;min-heigh
       </div>
     </div>
     <button class="login-btn" id="loginBtn" onclick="window.doLogin()">Entrar al examen</button>
-    <div class="login-error" id="loginError">Cédula o contraseña incorrecta.</div>
+    <div class="login-error" id="loginError">Usuario o contraseña incorrecta.</div>
   </div>
 </div>
 
@@ -263,13 +263,13 @@ window.doLogin = async function(){
   const pass=document.getElementById('loginPass').value.trim();
   const errEl=document.getElementById('loginError');
   const btn=document.getElementById('loginBtn');
-  if(!id||!pass){errEl.textContent='Ingresa tu cédula y contraseña.';errEl.style.display='block';return;}
+  if(!id||!pass){errEl.textContent='Ingresa tu usuario y contraseña.';errEl.style.display='block';return;}
   btn.disabled=true;btn.textContent='Verificando...';
   try{
     // Look up student in Firestore
     const studentSnap=await getDoc(doc(db,'students',id));
     if(!studentSnap.exists()||studentSnap.data().pass!==pass){
-      errEl.textContent='Cédula o contraseña incorrecta.';
+      errEl.textContent='Usuario o contraseña incorrecta.';
       errEl.style.display='block';btn.disabled=false;btn.textContent='Entrar al examen';return;
     }
     const studentData=studentSnap.data();
