@@ -85,6 +85,7 @@ tr:hover td{background:#fafaf8}
 .list-item{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:#fafaf8;border-radius:10px;border:1px solid #e8e4db}
 .list-item-name{font-size:13px;font-weight:500}
 .list-item-sub{font-size:12px;color:#888}
+.lbl{font-size:11px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.3px;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -104,6 +105,7 @@ tr:hover td{background:#fafaf8}
     <div class="topbar-left">
       <h1>Tweetalig Admin</h1>
       <span class="topbar-badge">B1.1</span>
+      <span class="topbar-badge" id="roleBadge" style="display:none"></span>
       <span class="live-badge" id="liveBadge">🔴 EN VIVO</span>
     </div>
     <button class="logout-btn" onclick="adminLogout()">Cerrar sesión</button>
@@ -113,7 +115,7 @@ tr:hover td{background:#fafaf8}
     <div class="tabs">
       <button class="tab active" onclick="switchTab('monitor')">📡 Monitor en vivo</button>
       <button class="tab" onclick="switchTab('results')">📋 Resultados</button>
-      <button class="tab admin-only" onclick="switchTab('passwords')">🔑 Contraseñas</button>
+      <button class="tab admin-only prof-ok" onclick="switchTab('passwords')">🔑 Contraseñas</button>
     </div>
 
     <div id="tab-monitor" class="tab-content active">
@@ -158,8 +160,22 @@ tr:hover td{background:#fafaf8}
     </div>
 
     <div id="tab-passwords" class="tab-content">
+      <!-- Profesores (solo master) -->
+      <div class="section-card admin-only">
+        <h3>👨‍🏫 Profesores</h3>
+        <p style="font-size:12px;color:#666;margin-bottom:10px">Crea el usuario de cada profesor. Con ese usuario solo verá a los estudiantes que le asignes aquí abajo (sus resultados, usuarios y contraseñas). Solo tú puedes crear profesores.</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:12px;align-items:end">
+          <div><div class="lbl">Nombre del profesor</div><input type="text" id="tName" class="search-input" style="width:100%" placeholder="Ej: Carlos Pérez"></div>
+          <div><div class="lbl">Usuario</div><input type="text" id="tUser" class="search-input" style="width:100%" placeholder="Ej: cperez"></div>
+          <div><div class="lbl">Contraseña (vacío = automática)</div><input type="text" id="tPass" class="search-input" style="width:100%" placeholder="Opcional"></div>
+          <button class="btn btn-green" onclick="addTeacher()" style="height:42px">Crear</button>
+        </div>
+        <div id="tMsg" style="font-size:13px;margin-top:10px;display:none"></div>
+        <div class="table-wrap" style="margin-top:14px"><table class="pwd-table" id="teacherTable"></table></div>
+      </div>
+
       <!-- Add student form -->
-      <div class="section-card">
+      <div class="section-card admin-only">
         <h3>➕ Agregar estudiante</h3>
         <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end">
           <div>
@@ -181,6 +197,7 @@ tr:hover td{background:#fafaf8}
         <p style="font-size:12px;color:#666;margin-bottom:10px">Pega una lista, una persona por línea: <b>Nombre, Usuario</b> (separado por coma, tab o punto y coma; sirve copiar directo desde Excel). Opcional: una tercera columna con la contraseña; si no la pones, se genera sola. También puedes subir un archivo .csv.</p>
         <textarea id="bulkText" rows="7" class="search-input" style="width:100%;font-family:monospace;font-size:12px" placeholder="María García López, 1103499194&#10;Juan Pérez, 1005661371"></textarea>
         <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;align-items:center">
+          <label style="font-size:12px;color:#555">Asignar a: <select id="bulkTeacher" class="search-input"></select></label>
           <input type="file" id="bulkFile" accept=".csv,.txt" style="font-size:12px">
           <button class="btn btn-green" onclick="bulkAdd()">Cargar estudiantes</button>
         </div>
@@ -193,6 +210,12 @@ tr:hover td{background:#fafaf8}
           <button class="btn btn-green" style="font-size:12px;padding:6px 14px" onclick="copyPasswords()">Copiar contraseñas</button>
           <button class="btn btn-red admin-only" style="font-size:12px;padding:6px 14px" onclick="closeAllInProgress()">Cerrar todos los en proceso</button>
         </h3>
+        <div class="admin-only" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 12px;font-size:12px;color:#555">
+          <label>Ver: <select id="pwdFilter" class="search-input" onchange="renderPasswords()"></select></label>
+          <span style="margin-left:8px">Con los seleccionados:</span>
+          <select id="assignTo" class="search-input"></select>
+          <button class="btn btn-green" onclick="assignSelected()">Asignar</button>
+        </div>
         <div class="table-wrap"><table class="pwd-table" id="pwdTable"></table></div>
       </div>
     </div>
@@ -224,6 +247,7 @@ const db = getFirestore(app);
 
 const ADMIN_USER='master', ADMIN_PASS='masterR123++';
 const TEACHER_USER='dalvarez', TEACHER_PASS='dalvarez123++';
+let currentTeacher=null,teacherName='',allTeachers=[];
 let currentRole=''; // 'admin' or 'teacher'
 
 const USERS=[
@@ -256,22 +280,31 @@ let allData=[];
 let allStudents=[];
 let refreshInterval=null;
 
-window.adminLogin=function(){
+window.adminLogin=async function(){
   const u=document.getElementById('adminUser').value.trim();
   const p=document.getElementById('adminPass').value.trim();
+  const err=document.getElementById('adminError');
+  currentTeacher=null;
   if(u===ADMIN_USER&&p===ADMIN_PASS){
     currentRole='admin';
   }else if(u===TEACHER_USER&&p===TEACHER_PASS){
     currentRole='teacher';
   }else{
-    document.getElementById('adminError').style.display='block';return;
+    let t=null;
+    try{const s=await getDoc(doc(db,'teachers',u));if(s.exists())t=s.data();}catch(e){console.error(e);}
+    if(t&&t.pass===p){currentRole='prof';currentTeacher=u;teacherName=t.name;}
+    else{err.style.display='block';return;}
   }
+  err.style.display='none';
   document.getElementById('loginScreen').style.display='none';
   document.getElementById('adminScreen').style.display='block';
-  // Show all for master, hide restricted for teacher
+  const rb=document.getElementById('roleBadge');
+  if(currentRole==='prof'){rb.textContent='👨‍🏫 '+teacherName;rb.style.display='';}else rb.style.display='none';
   document.querySelectorAll('.admin-only').forEach(el=>{
-    el.style.display = currentRole==='admin' ? '' : 'none';
+    const show=currentRole==='admin'||(currentRole==='prof'&&el.classList.contains('prof-ok'));
+    el.style.display=show?'':'none';
   });
+  switchTab('monitor');
   loadData();
   refreshInterval=setInterval(loadData,15000);
 };
@@ -290,6 +323,15 @@ async function loadData(){
     ]);
     allData=resultsSnap.docs.map(d=>({...d.data(),docId:d.id}));
     allStudents=studentsSnap.docs.map(d=>({...d.data(),id:d.id}));
+    if(currentRole==='admin'){
+      try{const ts=await getDocs(collection(db,'teachers'));allTeachers=ts.docs.map(d=>({...d.data(),user:d.id}));}
+      catch(e){console.error('teachers',e);allTeachers=[];}
+    }
+    if(currentRole==='prof'){
+      allStudents=allStudents.filter(s=>s.teacher===currentTeacher);
+      const ids=new Set(allStudents.map(s=>s.id));
+      allData=allData.filter(d=>ids.has(d.id));
+    }
     renderStats();renderMonitor();
     if(document.getElementById('tab-results').classList.contains('active')){
       renderResults();renderPending();
@@ -510,24 +552,85 @@ window.deleteStudent=async function(id){
   }catch(e){alert('Error: '+e.message);}
 };
 
+function teacherLabel(u){const t=allTeachers.find(x=>x.user===u);return t?t.name:'';}
+function fillTeacherSelects(){
+  const opts=allTeachers.map(t=>`<option value="${t.user}">${t.name} (${t.user})</option>`).join('');
+  const keep=(id,html)=>{const el=document.getElementById(id);if(!el)return;const v=el.value;el.innerHTML=html;if([...el.options].some(o=>o.value===v))el.value=v;};
+  keep('bulkTeacher','<option value="">Sin profesor</option>'+opts);
+  keep('assignTo','<option value="">Quitar profesor</option>'+opts);
+  keep('pwdFilter','<option value="all">Todos</option><option value="none">Sin profesor</option>'+opts);
+}
+window.toggleAll=function(c){document.querySelectorAll('.selStu').forEach(x=>x.checked=c.checked);};
+window.assignSelected=async function(){
+  const ids=[...document.querySelectorAll('.selStu:checked')].map(x=>x.value);
+  if(!ids.length){alert('Selecciona al menos un estudiante.');return;}
+  const t=document.getElementById('assignTo').value;
+  try{
+    for(let i=0;i<ids.length;i+=400){
+      const b=writeBatch(db);
+      ids.slice(i,i+400).forEach(id=>b.set(doc(db,'students',id),{teacher:t},{merge:true}));
+      await b.commit();
+    }
+    await loadData();renderPasswords();
+  }catch(e){alert('Error: '+e.message);}
+};
+window.addTeacher=async function(){
+  const name=document.getElementById('tName').value.trim();
+  const user=document.getElementById('tUser').value.trim();
+  const pass=document.getElementById('tPass').value.trim()||genPass();
+  const msg=document.getElementById('tMsg');
+  const show=(t,c)=>{msg.textContent=t;msg.style.color=c;msg.style.display='block';};
+  if(!name||!user){show('⚠️ Ingresa nombre y usuario.','#dc2626');return;}
+  if(!validUser(user)||user===ADMIN_USER||user===TEACHER_USER){show('⚠️ Usuario no válido.','#dc2626');return;}
+  if(allTeachers.find(t=>t.user===user)){show('⚠️ Ese usuario de profesor ya existe.','#dc2626');return;}
+  try{
+    await setDoc(doc(db,'teachers',user),{name,pass,createdAt:serverTimestamp()});
+    ['tName','tUser','tPass'].forEach(id=>document.getElementById(id).value='');
+    show(`✅ Profesor creado. Usuario: ${user} · Contraseña: ${pass}`,'#166534');
+    await loadData();renderPasswords();
+  }catch(e){show('Error: '+e.message+' (¿agregaste la regla "teachers" en Firestore?)','#dc2626');}
+};
+window.deleteTeacher=async function(user){
+  const t=allTeachers.find(x=>x.user===user);
+  const n=allStudents.filter(s=>s.teacher===user).length;
+  if(!confirm(`¿Eliminar al profesor ${t.name}?\n\nSus ${n} estudiantes quedan sin profesor (no se borran).`))return;
+  try{
+    const b=writeBatch(db);
+    allStudents.filter(s=>s.teacher===user).forEach(s=>b.set(doc(db,'students',s.id),{teacher:''},{merge:true}));
+    b.delete(doc(db,'teachers',user));
+    await b.commit();await loadData();renderPasswords();
+  }catch(e){alert('Error: '+e.message);}
+};
+
 function renderPasswords(){
+  const isAdmin=currentRole==='admin';
+  if(isAdmin){
+    fillTeacherSelects();
+    document.getElementById('teacherTable').innerHTML=allTeachers.length
+      ?'<thead><tr><th>Profesor</th><th>Usuario</th><th>Contraseña</th><th>Estudiantes</th><th></th></tr></thead><tbody>'+allTeachers.map(t=>`<tr><td>${t.name}</td><td style="font-family:monospace">${t.user}</td><td style="font-family:monospace">${t.pass}</td><td>${allStudents.filter(s=>s.teacher===t.user).length}</td><td><button onclick="window.deleteTeacher('${t.user}')" style="background:none;border:1px solid #fecaca;border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer;color:#dc2626;font-weight:600">Eliminar</button></td></tr>`).join('')+'</tbody>'
+      :'<tbody><tr><td style="color:#888;font-size:13px">Aún no hay profesores.</td></tr></tbody>';
+  }
+  const f=isAdmin?document.getElementById('pwdFilter').value:'all';
+  const list=allStudents.filter(s=>f==='all'||(f==='none'?!s.teacher:s.teacher===f));
   const submitted=allData.filter(d=>d.status==='submitted').map(d=>d.id);
   const inProgress=allData.filter(d=>d.status==='in-progress').map(d=>d.id);
   document.getElementById('pwdTable').innerHTML=
-    `<thead><tr><th>#</th><th>Nombre</th><th>Usuario</th><th>Contraseña</th><th>Estado</th><th>Acción</th></tr></thead><tbody>`+
-    allStudents.map((u,i)=>{
+    `<thead><tr>${isAdmin?'<th><input type="checkbox" onchange="toggleAll(this)"></th>':''}<th>#</th><th>Nombre</th><th>Usuario</th><th>Contraseña</th>${isAdmin?'<th>Profesor</th>':''}<th>Estado</th>${isAdmin?'<th>Acción</th>':''}</tr></thead><tbody>`+
+    list.map((u,i)=>{
       let badge='<span class="status-badge s-pending">Sin iniciar</span>';
       if(submitted.includes(u.id)) badge='<span class="status-badge s-submitted">✓ Entregado</span>';
       else if(inProgress.includes(u.id)) badge='<span class="status-badge s-progress">En progreso</span>';
-      const canDelete=!submitted.includes(u.id)&&!inProgress.includes(u.id);
-      const delBtn=canDelete
-        ?`<button onclick="window.deleteStudent('${u.id}')" style="background:none;border:1px solid #fecaca;border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer;color:#dc2626;font-weight:600">Eliminar</button>`
-        :(inProgress.includes(u.id)?`<button onclick="window.closeExam('${u.id}')" style="background:none;border:1px solid #fecaca;border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer;color:#dc2626;font-weight:600">Cerrar</button>`:`<span style="font-size:11px;color:#aaa">—</span>`);
-      return`<tr><td>${i+1}</td><td>${u.name}</td><td style="font-family:monospace">${u.id}</td><td style="font-family:monospace">${u.pass}</td><td>${badge}</td><td>${delBtn}</td></tr>`;
+      let act='';
+      if(isAdmin){
+        const canDelete=!submitted.includes(u.id)&&!inProgress.includes(u.id);
+        act='<td>'+(canDelete
+          ?`<button onclick="window.deleteStudent('${u.id}')" style="background:none;border:1px solid #fecaca;border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer;color:#dc2626;font-weight:600">Eliminar</button>`
+          :(inProgress.includes(u.id)?`<button onclick="window.closeExam('${u.id}')" style="background:none;border:1px solid #fecaca;border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer;color:#dc2626;font-weight:600">Cerrar</button>`:`<span style="font-size:11px;color:#aaa">—</span>`))+'</td>';
+      }
+      return`<tr>${isAdmin?`<td><input type="checkbox" class="selStu" value="${u.id}"></td>`:''}<td>${i+1}</td><td>${u.name}</td><td style="font-family:monospace">${u.id}</td><td style="font-family:monospace">${u.pass}</td>${isAdmin?`<td style="font-size:12px">${teacherLabel(u.teacher)||'<span style="color:#aaa">—</span>'}</td>`:''}<td>${badge}</td>${act}</tr>`;
     }).join('')+
     '</tbody>';
 }
-
 
 window.closeExam=async function(id){
   const rec=allData.find(d=>d.id===id);
@@ -566,7 +669,7 @@ window.bulkAdd=async function(){
   try{
     for(let i=0;i<toAdd.length;i+=400){
       const b=writeBatch(db);
-      toAdd.slice(i,i+400).forEach(s=>b.set(doc(db,'students',s.id),{name:s.name,id:s.id,pass:s.pass,createdAt:serverTimestamp()}));
+      toAdd.slice(i,i+400).forEach(s=>b.set(doc(db,'students',s.id),{name:s.name,id:s.id,pass:s.pass,teacher:document.getElementById('bulkTeacher').value||'',createdAt:serverTimestamp()}));
       await b.commit();
     }
     document.getElementById('bulkText').value='';
