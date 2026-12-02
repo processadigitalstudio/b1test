@@ -120,7 +120,7 @@ tr:hover td{background:#fafaf8}
 
     <div id="tab-monitor" class="tab-content active">
       <div class="section-card">
-        <h3>Estado en tiempo real <span class="refresh-note">Se actualiza cada 15 segundos</span></h3>
+        <h3>Estado en tiempo real <span class="refresh-note">Se actualiza cada 60 segundos</span> <button class="btn" type="button" onclick="loadData()" style="font-size:11px;padding:4px 10px;margin-left:8px">↻ Actualizar ahora</button></h3>
         <div class="table-wrap">
           <table><thead><tr>
             <th>Estudiante</th><th>Usuario</th><th>Estado</th><th>Ingresó</th><th>Entregó</th><th>Nota</th><th class="admin-only">Acción</th>
@@ -306,7 +306,7 @@ window.adminLogin=async function(){
   });
   switchTab('monitor');
   loadData();
-  refreshInterval=setInterval(loadData,15000);
+  refreshInterval=setInterval(()=>{if(!document.hidden)loadData();},60000);
 };
 
 window.adminLogout=function(){
@@ -315,6 +315,7 @@ window.adminLogout=function(){
   document.getElementById('loginScreen').style.display='flex';
 };
 
+window.loadData=loadData;
 async function loadData(){
   try{
     const [resultsSnap, studentsSnap] = await Promise.all([
