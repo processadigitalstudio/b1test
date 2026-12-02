@@ -120,7 +120,7 @@ tr:hover td{background:#fafaf8}
 
     <div id="tab-monitor" class="tab-content active">
       <div class="section-card">
-        <h3>Estado en tiempo real <span class="refresh-note">Se actualiza cada 60 segundos</span> <button class="btn" type="button" onclick="loadData()" style="font-size:11px;padding:4px 10px;margin-left:8px">↻ Actualizar ahora</button></h3>
+        <h3>Estado en tiempo real <span class="refresh-note">Se actualiza cada 60 segundos</span> <button class="btn" type="button" onclick="loadData(true)" style="font-size:11px;padding:4px 10px;margin-left:8px">↻ Actualizar ahora</button></h3>
         <div class="table-wrap">
           <table><thead><tr>
             <th>Estudiante</th><th>Usuario</th><th>Estado</th><th>Ingresó</th><th>Entregó</th><th>Nota</th><th class="admin-only">Acción</th>
@@ -304,9 +304,10 @@ window.adminLogin=async function(){
     const show=currentRole==='admin'||(currentRole==='prof'&&el.classList.contains('prof-ok'));
     el.style.display=show?'':'none';
   });
+  rawStudents=null;
   switchTab('monitor');
-  loadData();
-  refreshInterval=setInterval(()=>{if(!document.hidden)loadData();},60000);
+  loadData(true);
+  refreshInterval=setInterval(()=>{if(!document.hidden)loadData(false);},60000);
 };
 
 window.adminLogout=function(){
@@ -316,18 +317,23 @@ window.adminLogout=function(){
 };
 
 window.loadData=loadData;
-async function loadData(){
+let rawStudents=null;
+async function loadData(full=true){
   try{
-    const [resultsSnap, studentsSnap] = await Promise.all([
-      getDocs(collection(db,'results')),
-      getDocs(collection(db,'students'))
-    ]);
+    // Los estudiantes y profesores casi no cambian: se leen una vez (y tras cada cambio del master o al pulsar Actualizar).
+    // El refresco automático solo lee los resultados.
+    const needStudents=full===true||rawStudents===null;
+    const resultsSnap=await getDocs(collection(db,'results'));
     allData=resultsSnap.docs.map(d=>({...d.data(),docId:d.id}));
-    allStudents=studentsSnap.docs.map(d=>({...d.data(),id:d.id}));
-    if(currentRole==='admin'){
-      try{const ts=await getDocs(collection(db,'teachers'));allTeachers=ts.docs.map(d=>({...d.data(),user:d.id}));}
-      catch(e){console.error('teachers',e);allTeachers=[];}
+    if(needStudents){
+      const studentsSnap=await getDocs(collection(db,'students'));
+      rawStudents=studentsSnap.docs.map(d=>({...d.data(),id:d.id}));
+      if(currentRole==='admin'){
+        try{const ts=await getDocs(collection(db,'teachers'));allTeachers=ts.docs.map(d=>({...d.data(),user:d.id}));}
+        catch(e){console.error('teachers',e);allTeachers=[];}
+      }
     }
+    allStudents=rawStudents.slice();
     if(currentRole==='prof'){
       allStudents=allStudents.filter(s=>s.teacher===currentTeacher);
       const ids=new Set(allStudents.map(s=>s.id));
